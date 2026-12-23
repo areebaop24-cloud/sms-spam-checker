@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMS spam checker</title>
+<meta name="description" content="Paste a text message to see if it looks like spam, and which words changed the score.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#15140f);--ink:light-dark(#17150c,#f6f3e4);--soft:light-dark(#5b5743,#bdb79c);--line:light-dark(#e2decb,#3a372a);--sun:#ffd21f;--red:light-dark(#c81e1e,#ff7a6b);--redbg:light-dark(#ffd3cd,#6b1d17);--blue:light-dark(#0b57c4,#86b7ff);--bluebg:light-dark(#d3e4ff,#12397a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h2{font-size:clamp(26px,3.6vw,40px)}h3{font-size:19px}p{margin:0;max-width:66ch}
+.band{padding:clamp(30px,5vw,68px) max(5vw,16px)}.in{max-width:1160px;margin:auto}.soft{color:var(--soft)}
+button,textarea{font:inherit;color:inherit}:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sun);color:#17150c}
+.top h1{font-size:clamp(34px,5.4vw,60px)}.top .lead{margin:14px 0 26px;font-size:18px}
+.tool{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:clamp(20px,3vw,40px);align-items:stretch}
+.bubble{background:#fff;border-radius:26px 26px 26px 6px;padding:22px 24px;display:flex;flex-direction:column;box-shadow:0 10px 0 #0000001a}
+.bubble label{font-weight:700;font-size:15px}
+textarea{border:0;background:none;resize:vertical;min-height:150px;font-size:21px;line-height:1.5;padding:8px 0;color:#17150c;width:100%}
+textarea:focus-visible{outline-offset:6px;border-radius:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.row button{border:2px solid #17150c;background:none;border-radius:99px;min-height:44px;padding:6px 16px;cursor:pointer;font-size:15px;color:#17150c}.row button:hover{background:#17150c;color:var(--sun)}
+.verdict{background:#17150c;color:#fff;border-radius:16px;padding:24px;display:flex;flex-direction:column;justify-content:space-between;gap:18px}
+.verdict .num{font-size:clamp(30px,3.6vw,44px)}.verdict p{color:#e9e4cd;font-size:16px}
+.meter{height:18px;background:#4a4637;border-radius:9px;position:relative}.meter i{display:block;height:100%;border-radius:9px;background:var(--sun);transition:width .25s}
+.meter::after{content:"";position:absolute;left:50%;top:-5px;bottom:-5px;width:2px;background:#fff}
+.ends{display:flex;justify-content:space-between;font-size:14px;margin-top:8px;color:#e9e4cd}
+@media(max-width:760px){.tool{grid-template-columns:minmax(0,1fr)}textarea{font-size:18px;min-height:130px}}
+</style>
+<section class="top band"><div class="in">
+  <h1>Is this message spam?</h1>
+  <p class="lead">Paste any English text message. A small AI model scores it and shows you why. The message stays in your browser.</p>
+  <div class="tool">
+    <div><div class="bubble"><label for="msg">Your message</label><textarea id="msg" spellcheck="false"></textarea></div>
+    <div class="row" id="samples" aria-label="Example messages"></div></div>
+    <div class="verdict" aria-live="polite"><div><div class="num" id="say"></div><p id="more" style="margin-top:12px"></p></div>
+      <div><div class="meter"><i id="bar"></i></div><div class="ends"><span>Normal</span><b id="score"></b><span>Spam</span></div></div></div>
+  </div>
+</div></section>
+
+<style>
+#marked{font-size:clamp(19px,2.4vw,25px);line-height:1.9;margin-top:20px;overflow-wrap:anywhere;max-width:none}
+mark{color:inherit;border-radius:5px;padding:2px 5px}mark.s{background:var(--redbg);border-bottom:3px solid var(--red)}mark.h{background:var(--bluebg);border-bottom:3px dotted var(--blue)}
+.key{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:20px;font-size:15px}
+</style>
+<section class="band"><div class="in">
+  <h2>Why it gave this score</h2>
+  <p id="marked"></p>
+  <div class="key"><span><mark class="s">solid line</mark> pushes towards spam</span><span><mark class="h">dotted line</mark> pushes towards normal</span><span class="soft">Words with no mark changed the score very little.</span></div>
+</div></section>
+
+<style>
+.test{border-top:1px solid var(--line)}
+.halves{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(30px,6vw,80px)}
+.halves .num.big{font-size:clamp(56px,9vw,104px);margin:18px 0 8px}
+.dots{display:grid;grid-template-columns:repeat(10,1fr);gap:7px;max-width:380px;margin:20px 0 12px}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--ink)}.dots i.no{background:none;border:3px solid var(--red)}
+.models{margin-top:26px}.models div{display:grid;grid-template-columns:170px minmax(0,1fr) 46px;gap:12px;align-items:center;padding:7px 0;font-size:16px}
+.models i{height:18px;background:var(--soft);border-radius:0 4px 4px 0;min-width:2px}.models .pick i{background:var(--sun);outline:2px solid var(--ink)}.models .pick{font-weight:700}
+@media(max-width:760px){.halves{grid-template-columns:minmax(0,1fr)}.models div{grid-template-columns:140px minmax(0,1fr) 42px}}
+</style>
+<section class="band test"><div class="in halves">
+  <div><h2>On the old test messages it is strong</h2><div class="num big" id="acc"></div>
+    <p id="testT"></p>
+    <div class="models" id="models"></div><p class="soft" style="font-size:15px;margin-top:8px">F1 score of each model on the training messages. 1.0 is perfect. F1 is used because only 13% of the messages are spam.</p></div>
+  <div><h2>On new messages it makes more mistakes</h2><div class="num big" id="newN"></div>
+    <p>The training messages are from the 2000s, so it was also tested on 20 messages in today's style, written for this project.</p>
+    <div class="dots" id="dots" role="img" aria-label="16 of 20 new messages were checked correctly"></div>
+    <p class="soft" style="font-size:15px">Filled: right. Red ring: wrong. These are the four it got wrong:</p><ul id="wrong" style="padding-left:20px;margin:12px 0 0"></ul></div>
+</div></section>
+
+<style>
+.how{background:var(--sun);color:#17150c}
+.how ol{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px}
+.how li{border-top:4px solid #17150c;padding-top:14px}.how li p{margin-top:8px}
+@media(max-width:860px){.how ol{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.how ol{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band how"><div class="in"><h2>How it works</h2><ol>
+<li><h3>Split into words</h3><p>Links and numbers become simple tags, so any phone number counts as the same clue.</p></li>
+<li><h3>Weigh the words</h3><p>TF-IDF gives rare words more weight than common ones. It uses the 1,500 most common words and word pairs.</p></li>
+<li><h3>Learn from examples</h3><p id="learnT"></p></li>
+<li><h3>Explain the answer</h3><p>Every word has its own weight, so the page can show what changed the score.</p></li></ol></div></section>
+
+<style>.lim ul{padding-left:20px;margin:16px 0 0}.lim li{margin-bottom:9px}a{color:inherit;text-underline-offset:3px}</style>
+<section class="band"><div class="in halves lim">
+  <div><h2>What to improve next</h2><ul><li>Collect recent messages, including scams that ask for money without a link.</li><li>Teach it real bank codes and appointment messages, because it marks them as spam now.</li><li>Add Urdu and Roman Urdu messages.</li></ul></div>
+  <div><h2>Use it with care</h2><ul><li>It is a student project, not a safety tool. A low score does not mean a message is safe.</li><li>Never share a PIN, password or code, whatever the score says.</li></ul>
+  <p style="margin-top:20px"><b>Built with</b> Python, scikit-learn, pandas and JavaScript.</p>
+  <p style="margin-top:8px"><b>Data:</b> <a href="https://archive.ics.uci.edu/dataset/228/sms+spam+collection">UCI SMS Spam Collection</a>, CC BY 4.0.</p></div>
+</div></section>
+
+<script>
+{
+const M=/*MODEL*/null;
+// Same rules as tokens.py
+const RULE=/((?:https?:\/\/|www\.)\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|info|xyz|uk|pk|ly|link|top|club)\b\S*)|([0-9]+)|([a-z]+|[£$!])/g;
+function split(text){return [...text.toLowerCase().matchAll(RULE)].map(m=>({t:m[1]?'_link_':m[2]?(m[2].length>=5?'_longnumber_':'_number_'):m[3],from:m.index,to:m.index+m[0].length}))}
+function check(text){
+  const w=split(text),found={};
+  const add=(name,places)=>{if(Object.hasOwn(M.words,name))(found[name]??={n:0,places:[]}).n++,found[name].places.push(places)};
+  w.forEach((x,i)=>{add(x.t,[i]);if(i+1<w.length)add(x.t+' '+w[i+1].t,[i,i+1])});
+  let size=0;for(const k in found){const f=found[k];f.v=(1+Math.log(f.n))*M.words[k][0];size+=f.v**2}
+  size=Math.sqrt(size)||1;let sum=M.bias;const push=w.map(()=>0);
+  for(const k in found){const f=found[k],c=f.v/size*M.words[k][1];sum+=c;f.places.forEach(p=>p.forEach(i=>push[i]+=c/f.places.length/p.length))}
+  return {score:1/(1+Math.exp(-sum)),w,push,known:Object.keys(found).length}
+}
+window.check=check;
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const samples=[['Prize','Congratulations! Your SIM number has won Rs 500,000 in the lucky draw. Call 03001234567 now to claim your prize.'],['Fake job','Work from home and earn $300 daily! No experience needed. Reply YES to join our WhatsApp group.'],['Class update','Class is moved to 11 tomorrow, room 204. Please tell the others.'],['One it gets wrong','Mom, my phone broke, this is my new number. Can you send me money quickly?']];
+const show=()=>{const text=$('msg').value,r=check(text),p=Math.round(r.score*100),empty=!r.known;
+  $('say').textContent=empty?'Type a message':p>=50?(p>=80?'Looks like spam':'Could be spam'):(p<=20?'Looks normal':'Probably normal');
+  $('more').textContent=empty?'The model does not know any of these words yet.':p>=50?'Do not click links, call numbers or send money until you check who sent it.':'No strong spam signs. Still be careful if it asks for money or a code.';
+  $('bar').style.width=(empty?0:Math.max(2,p))+'%';$('score').textContent=empty?'':p+' out of 100';
+  let out='',at=0;r.w.forEach((x,i)=>{out+=esc(text.slice(at,x.from));const s=esc(text.slice(x.from,x.to)),v=r.push[i];out+=Math.abs(v)<.25?s:`<mark class="${v>0?'s':'h'}" title="${v>0?'+':''}${v.toFixed(1)}">${s}</mark>`;at=x.to});
+  $('marked').innerHTML=(out+esc(text.slice(at)))||'<span class="soft">Your message will show here.</span>'};
+$('samples').innerHTML=samples.map((s,i)=>`<button type="button" data-i="${i}">${s[0]}</button>`).join('')+'<button type="button" data-i="x">Clear</button>';
+$('samples').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('msg').value=b.dataset.i==='x'?'':samples[b.dataset.i][1];show();if(b.dataset.i==='x')$('msg').focus()};
+$('msg').value=samples[0][1];$('msg').addEventListener('input',show);show();
+
+const T=M.test,right=M.new.filter(n=>n.right).length;
+$('acc').textContent=(T.accuracy*100).toFixed(1)+'%';
+$('testT').textContent=`of ${M.counts.test.toLocaleString('en-GB')} messages it had never seen were right. It caught ${T.caught} of ${T.caught+T.missed} spam messages and wrongly marked ${T.false_alarm} of ${T.ok+T.false_alarm} normal ones.`;
+$('models').innerHTML=Object.entries(M.scores).sort((a,b)=>b[1]-a[1]).map(([n,s])=>`<div class="${n==='Logistic regression'?'pick':''}"><span>${n}</span><i style="width:${s*100}%"></i><span>${s.toFixed(2)}</span></div>`).join('');
+$('newN').textContent=`${right} of ${M.new.length}`;
+$('dots').innerHTML=[...M.new].sort((a,b)=>b.right-a.right).map(n=>`<i class="${n.right?'':'no'}"></i>`).join('');
+$('wrong').innerHTML=M.new.filter(n=>!n.right).map(n=>`<li>${n.label==='spam'?'<b>Missed spam:</b>':'<b>Wrong alarm:</b>'} ${esc(n.text)}</li>`).join('');
+$('learnT').textContent=`Logistic regression studied ${(M.counts.unique-M.counts.test).toLocaleString('en-GB')} real messages and learned which words appear in spam.`;
+}
+</script>
+</body></html>
